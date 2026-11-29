@@ -12,6 +12,7 @@ export function useHandbookConfiguration(areaIds: MaybeRefOrGetter<ReadonlySet<s
     'handbook-configuration',
     createDefaultConfiguration,
   )
+  const initialConfigurationFragment = useState('handbook-initial-configuration-fragment', () => '')
   const ready = useState('handbook-configuration-ready', () => false)
   const message = useState('handbook-configuration-message', () => '')
   const knownMunicipalityIds = new Set(municipalityById.keys())
@@ -42,7 +43,10 @@ export function useHandbookConfiguration(areaIds: MaybeRefOrGetter<ReadonlySet<s
   }
 
   onMounted(() => {
-    const fragment = window.location.hash
+    const currentFragment = window.location.hash
+    const fragment = currentFragment.startsWith('#v1=')
+      ? currentFragment
+      : initialConfigurationFragment.value || currentFragment
     const hasConfigurationFragment = fragment.startsWith('#v1=')
     const fragmentMatchesCurrentConfiguration = fragment.slice(1) === serializeConfiguration(configuration.value)
 
@@ -51,6 +55,7 @@ export function useHandbookConfiguration(areaIds: MaybeRefOrGetter<ReadonlySet<s
       ready.value = true
       syncUrl()
     }
+    initialConfigurationFragment.value = ''
     window.addEventListener('hashchange', handleHashChange)
   })
 

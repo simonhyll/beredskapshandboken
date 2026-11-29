@@ -7,6 +7,7 @@
     "generate": "nuxt generate",
     "dev": "nuxt dev",
     "preview": "nuxt preview",
+    "test:static": "npm run generate && PLAYWRIGHT_STATIC=1 playwright test tests/handbook-configuration.spec.ts --grep \"generated static route restores the shared configuration\"",
     "test:print": "playwright test",
     "postinstall": "nuxt prepare"
   },
