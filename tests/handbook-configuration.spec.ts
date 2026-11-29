@@ -441,6 +441,27 @@ test('direktlänk återställer konfiguration och vanliga fragment ändrar den i
   await context.close()
 })
 
+test('den rapporterade delningslänken behåller sin konfiguration efter omladdning', async ({ browser }) => {
+  const fragment = '#v1=N4IgbiBcCMA0IAsoDsCuAbd8CGKNZAFsoQAGAVgA5SQBfIA'
+  const context = await browser.newContext()
+  const page = await context.newPage()
+
+  await page.goto(`/print${fragment}`)
+  await expect(page.locator('.manual-metadata-summary-item').nth(0)).toContainText('Linköping')
+  await expect(page.locator('.manual-metadata-summary-item').nth(1)).toContainText('Inte angivet')
+  await expect(page.locator('.manual-metadata-summary-item').nth(2)).toContainText('48 områden')
+  await expect(page.locator('.manual-sheet')).toHaveCount(49)
+
+  await page.reload()
+  await expect(page.locator('.manual-metadata-summary-item').nth(0)).toContainText('Linköping')
+  await expect(page.locator('.manual-metadata-summary-item').nth(1)).toContainText('Inte angivet')
+  await expect(page.locator('.manual-metadata-summary-item').nth(2)).toContainText('48 områden')
+  await expect(page.locator('.manual-sheet')).toHaveCount(49)
+  expect(new URL(page.url()).hash).toBe(fragment)
+
+  await context.close()
+})
+
 test('ingen kommun och kommun utan lokala data får nationell fallback och endast akutnumret', async ({ page }) => {
   for (const municipalityId of [undefined, '0114']) {
     const configuration: HandbookConfiguration = {
