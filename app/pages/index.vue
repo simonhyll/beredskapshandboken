@@ -32,7 +32,7 @@ const areaMetadata = computed(() => sortCategoriesByTitle(categoryMetadata.value
       id: getCategoryIdFromStem(category.stem),
       path,
       title: typeof category.meta.title === 'string' ? category.meta.title : '',
-      color: getManualCategoryColor(category),
+      color: getManualCategoryColor(category, categoryMetadata.value ?? []),
       pageCount,
     }
   })
@@ -357,7 +357,7 @@ function openPrintView() {
             v-if="entry.type === 'group'"
             class="area-group"
             :class="{ 'area-group--expanded': isAreaGroupExpanded(entry.id) }"
-            :style="{ '--area-group-color': entry.categories[0]?.color }"
+            :style="{ '--area-group-color': entry.color }"
             :aria-label="entry.title"
           >
             <header class="area-group-header">

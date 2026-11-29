@@ -4,6 +4,7 @@ import type { HandbookConfiguration, Municipality } from '~/types/handbook'
 import { isHouseholdRelevanceFilteringActive } from '~/utils/documentRelevance'
 import { deriveHouseholdSummary } from '~/utils/household'
 import { serializeConfiguration } from '~/utils/handbookConfiguration'
+import { getContrastingManualTextColor } from '~/utils/manualOrdering'
 
 interface MetadataArea {
   id: string
@@ -30,8 +31,6 @@ const props = defineProps<{
 }>()
 
 const site = useSiteConfig()
-const runtimeConfig = useRuntimeConfig()
-const projectInitiator = runtimeConfig.public.projectInitiator
 const generatedDate = ref('')
 const holePositions = [
   'var(--manual-hole-y-1)',
@@ -44,6 +43,14 @@ const householdSummary = computed(() => deriveHouseholdSummary(props.configurati
 const relevanceFilteringActive = computed(() => isHouseholdRelevanceFilteringActive(props.configuration))
 const areaGroupsContainer = ref<HTMLElement | null>(null)
 const areaGroupHeights = ref<number[]>([])
+
+function navigateToArea(areaId: string) {
+  document.getElementById(`manual-category-${areaId}`)?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'start',
+  })
+}
+
 const numberedAreaEntries = computed(() => {
   let number = 0
 
@@ -188,20 +195,28 @@ onMounted(() => {
             :class="{ 'manual-metadata-area-group--single': !entry.title }"
             :data-area-group="entry.id"
             :aria-label="entry.title || entry.areas[0]?.title"
-            :style="{ '--area-group-color': entry.color }"
+            :style="{
+              '--area-group-color': entry.color,
+              '--area-group-text-color': getContrastingManualTextColor(entry.color),
+            }"
           >
             <h3 v-if="entry.title" class="manual-metadata-area-group-title">{{ entry.title }}</h3>
             <ul>
-              <li
-                v-for="area in entry.areas"
-                :key="area.id"
-                class="manual-metadata-area"
-                :data-area-id="area.id"
-                :style="{ '--area-color': area.color }"
-              >
-                <span class="manual-metadata-area-number">{{ String(area.number).padStart(2, '0') }}</span>
-                <span class="manual-metadata-area-title">{{ area.title }}</span>
-                <span class="manual-metadata-area-count">{{ area.pageCount }}</span>
+              <li v-for="area in entry.areas" :key="area.id" class="manual-metadata-area-list-item">
+                <a
+                  :href="`#manual-category-${area.id}`"
+                  class="manual-metadata-area"
+                  :data-area-id="area.id"
+                  :style="{
+                    '--area-color': area.color,
+                    '--area-text-color': getContrastingManualTextColor(area.color),
+                  }"
+                  @click.prevent="navigateToArea(area.id)"
+                >
+                  <span class="manual-metadata-area-number">{{ String(area.number).padStart(2, '0') }}</span>
+                  <span class="manual-metadata-area-title">{{ area.title }}</span>
+                  <span class="manual-metadata-area-count">{{ area.pageCount }}</span>
+                </a>
               </li>
             </ul>
           </section>
@@ -267,8 +282,8 @@ onMounted(() => {
           </section>
           <section class="manual-metadata-attribution">
             <strong>Initiativtagare</strong>
-            <p>{{ projectInitiator }}</p>
-            <p>Ett ideellt initiativ för ökad beredskap i vardagen.</p>
+            <p>Simon Hyll</p>
+            <p><i>Det här är handboken jag själv önskar jag haft genom livet. Lycka till!</i></p>
           </section>
         </div>
       </div>

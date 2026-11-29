@@ -6,11 +6,6 @@ export default defineNuxtConfig({
     description: 'Kunskap, förberedelser och handlingsplaner för vardag och kris.',
     defaultLocale: 'sv-SE',
   },
-  runtimeConfig: {
-    public: {
-      projectInitiator: 'Ditt namn',
-    },
-  },
   ogImage: {
     enabled: false,
   },

@@ -5,6 +5,9 @@ import { expect, test } from '@playwright/test'
 import {
   fallbackManualCategoryColor,
   getCategoryIdFromStem,
+  getCategoryHeaderTitleForPage,
+  getContrastingManualTextColor,
+  getManualAreaColor,
   getManualAreaEntries,
   getManualCategoryColor,
   sortCategoriesByTitle,
@@ -34,34 +37,28 @@ const completePrintUrl = `/print#${serializeConfiguration(completeConfiguration)
 async function readCategoryMetadata() {
   const contentRoot = join(process.cwd(), 'content')
   const groups = await readdir(contentRoot, { withFileTypes: true })
-  const categories: Array<{ stem: string, title: string, color: string }> = []
-  const groupCategories: Array<{ stem: string, meta: { title: string, color?: string } }> = []
+  const categories: Array<{ stem: string, meta: { title: string, color: string } }> = []
+  const groupCategories: Array<{ stem: string, meta: { title: string, color: string } }> = []
 
   for (const group of groups.filter(entry => entry.isDirectory())) {
     const groupDirectory = join(contentRoot, group.name)
     const groupSource = await readFile(join(groupDirectory, '.navigation.yml'), 'utf8')
     const groupTitle = groupSource.match(/^title:\s*(.+)$/m)?.[1]?.trim()
-    if (!groupTitle) throw new Error(`Ogiltig gruppmetadata: ${group.name}`)
-    groupCategories.push({ stem: `${group.name}/.navigation`, meta: { title: groupTitle } })
+    const groupColor = groupSource.match(/^color:\s*["']?(#[\da-f]{6})["']?\s*$/im)?.[1]
+    if (!groupTitle || !groupColor) throw new Error(`Ogiltig gruppmetadata: ${group.name}`)
+    groupCategories.push({ stem: `${group.name}/.navigation`, meta: { title: groupTitle, color: groupColor } })
 
     const entries = await readdir(groupDirectory, { withFileTypes: true })
     for (const category of entries.filter(entry => entry.isDirectory())) {
       const stem = `${group.name}/${category.name}/.navigation`
       const source = await readFile(join(groupDirectory, category.name, '.navigation.yml'), 'utf8')
       const title = source.match(/^title:\s*(.+)$/m)?.[1]?.trim()
-      const color = source.match(/^color:\s*["']?(#[\da-f]{6})["']?\s*$/im)?.[1]
-      if (!title || !color) throw new Error(`Ogiltig kategorimetadata: ${stem}`)
-      categories.push({ stem, title, color })
+      if (!title || /^color:/m.test(source)) throw new Error(`Ogiltig kategorimetadata: ${stem}`)
+      categories.push({ stem, meta: { title, color: groupColor } })
     }
   }
 
-  const categoryRecords = categories.map(category => ({
-    stem: category.stem,
-    meta: { title: category.title, color: category.color },
-  }))
-
-  return sortCategoriesByTitle([...groupCategories, ...categoryRecords])
-    .filter(category => typeof category.meta?.color === 'string')
+  return sortCategoriesByTitle([...groupCategories, ...categories])
     .map(category => ({
       stem: category.stem,
       title: String(category.meta?.title),
@@ -101,12 +98,18 @@ function getCircularHueSpread(hues: number[]): number {
   return 360 - largestGap
 }
 
-test('kategorifärger valideras mot format och kontrast med accentfärg som fallback', () => {
-  expect(getManualCategoryColor({ stem: 'graviditet/.navigation', meta: { color: '#7E22CE' } })).toBe('#7E22CE')
-  expect(getManualCategoryColor({ stem: 'ogiltig/.navigation', meta: { color: '#E8D9EB' } }))
+test('områdesfärger används från gruppmetadata och textaccenter behåller kontrast', () => {
+  const category = { stem: 'foraldraskap/graviditet/.navigation', meta: { title: 'Graviditet', color: '#E8D9EB' } }
+  const group = { stem: 'foraldraskap/.navigation', meta: { title: 'Föräldraskap', color: '#7E22CE' } }
+  expect(getManualAreaColor(group)).toBe('#7E22CE')
+  expect(getManualCategoryColor(category, [category, group])).toBe('#7E22CE')
+  expect(getManualAreaColor({ stem: 'ogiltig/.navigation', meta: { color: '#E8D9EB' } })).toBe('#E8D9EB')
+  expect(getContrastingManualTextColor('#E8D9EB')).not.toBe('#E8D9EB')
+  expect(getManualAreaColor({ stem: 'ogiltig/.navigation', meta: { color: 'rgb(10, 20, 30)' } }))
     .toBe(fallbackManualCategoryColor)
-  expect(getManualCategoryColor({ stem: 'saknad/.navigation', meta: { color: 'var(--manual-warning)' } }))
+  expect(getManualAreaColor({ stem: 'saknad/.navigation', meta: { color: 'var(--manual-warning)' } }))
     .toBe(fallbackManualCategoryColor)
+  expect(getManualCategoryColor(category)).toBe(fallbackManualCategoryColor)
 })
 
 test('dokument sorteras på kategori, numerisk grupp och svensk titel', () => {
@@ -166,6 +169,13 @@ test('organisatoriska nivåer sorteras gemensamt och kategori-ID överlever grup
   expect(getCategoryIdFromStem('foraldraskap/graviditet/.navigation')).toBe('graviditet')
   expect(getCategoryIdFromStem('smabarn/.navigation'))
     .toBe(getCategoryIdFromStem('foraldraskap/smabarn/.navigation'))
+  expect(getCategoryHeaderTitleForPage(
+    { path: '/cyber/digital-sakerhet-och-integritet/grundskydd' },
+    [
+      { stem: 'cyber/.navigation', meta: { title: 'Cyber' } },
+      { stem: 'cyber/digital-sakerhet-och-integritet/.navigation', meta: { title: 'Digital säkerhet och integritet' } },
+    ],
+  )).toBe('Cyber - Digital säkerhet och integritet')
 
   const pages = [
     { path: '/natur-och-friluftsliv/jakt/utrustning', title: 'Utrustning' },
@@ -181,19 +191,23 @@ test('organisatoriska nivåer sorteras gemensamt och kategori-ID överlever grup
   ])
 })
 
-test('alla 41 kategorier har giltig och individuell kontrastfärg', async () => {
+test('områdesgrupper äger färgerna och kategorier ärver dem', async () => {
   const contentRoot = join(process.cwd(), 'content')
   const groupEntries = await readdir(contentRoot, { withFileTypes: true })
   const groupPaths = groupEntries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()
   expect(groupPaths).toHaveLength(11)
 
   let categoryCount = 0
-  const categoryColors: string[] = []
+  const groupColors: string[] = []
+  const categoryRecords: Array<{ stem: string, meta: { title: string } }> = []
   for (const groupSlug of groupPaths) {
     const groupDirectory = join(contentRoot, groupSlug)
     const groupNavigation = await readFile(join(groupDirectory, '.navigation.yml'), 'utf8')
     expect(groupNavigation).toMatch(/^title:\s*\S+/m)
-    expect(groupNavigation).not.toMatch(/^color:/m)
+    const groupColor = groupNavigation.match(/^color:\s*["']?(#[\da-f]{6})["']?\s*$/im)?.[1]
+    expect(groupColor).toBeTruthy()
+    expect(getManualAreaColor({ stem: `${groupSlug}/.navigation`, meta: { color: groupColor } })).toBe(groupColor)
+    groupColors.push(groupColor!)
 
     const entries = await readdir(groupDirectory, { withFileTypes: true })
     const categoryDirectories = entries.filter(entry => entry.isDirectory()).map(entry => entry.name)
@@ -201,16 +215,23 @@ test('alla 41 kategorier har giltig och individuell kontrastfärg', async () => 
       const path = join(groupDirectory, categorySlug, '.navigation.yml')
       const source = await readFile(path, 'utf8')
       const title = source.match(/^title:\s*(.+)$/m)?.[1]?.trim()
-      const color = source.match(/^color:\s*["']?(#[\da-f]{6})["']?\s*$/im)?.[1]
       expect(title).toBeTruthy()
-      expect(color).toBeTruthy()
-      expect(getManualCategoryColor({ stem: `${groupSlug}/${categorySlug}/.navigation`, meta: { color } })).toBe(color)
-      categoryColors.push(color!)
+      expect(source).not.toMatch(/^color:/m)
+      categoryRecords.push({ stem: `${groupSlug}/${categorySlug}/.navigation`, meta: { title: title! } })
       categoryCount += 1
     }
   }
   expect(categoryCount).toBe(41)
-  expect(new Set(categoryColors).size).toBe(41)
+  expect(new Set(groupColors).size).toBe(11)
+  for (const category of categoryRecords) {
+    const groupSlug = category.stem.split('/')[0]!
+    const groupColor = (await readFile(join(contentRoot, groupSlug, '.navigation.yml'), 'utf8'))
+      .match(/^color:\s*["']?(#[\da-f]{6})["']?\s*$/im)?.[1]
+    expect(getManualCategoryColor(category, [
+      ...categoryRecords,
+      { stem: `${groupSlug}/.navigation`, meta: { title: groupSlug, color: groupColor } },
+    ])).toBe(groupColor)
+  }
 
   const familyHues = new Map<string, number[]>()
   for (const category of await readCategoryMetadata()) {
@@ -220,7 +241,7 @@ test('alla 41 kategorier har giltig och individuell kontrastfärg', async () => 
     familyHues.set(family, [...familyHues.get(family) ?? [], color.hue])
   }
   for (const hues of familyHues.values()) {
-    expect(getCircularHueSpread(hues)).toBeLessThanOrEqual(20)
+    expect(getCircularHueSpread(hues)).toBeCloseTo(0, 10)
   }
 
   const navigationPaths: string[] = []
@@ -289,7 +310,9 @@ test('startsidan visar kategorifärger på hela urvalskortet och behåller den n
   const firstCategoryColor = await parentingRegion.locator('.area-option--category').first().evaluate(element =>
     getComputedStyle(element).getPropertyValue('--area-color').trim(),
   )
+  const expectedParentingColor = (await readCategoryMetadata()).find(category => category.title === 'Graviditet')?.color
   expect(groupColorStyles.color).toBe(firstCategoryColor)
+  expect(groupColorStyles.color).toBe(expectedParentingColor)
   expect(groupColorStyles.background).not.toBe('rgb(255, 255, 255)')
   expect(groupColorStyles.border).not.toBe('rgb(214, 223, 216)')
   const parentingSummary = parentingRegion.locator('.area-group-summary')
@@ -321,11 +344,8 @@ test('startsidan visar kategorifärger på hela urvalskortet och behåller den n
     return { background: style.backgroundColor, border: style.borderTopColor, text: style.color }
   })
   expect(disabledCategoryColors.background).not.toBe('rgb(255, 255, 255)')
-  const selectedColorChannels = getSrgbChannels(disabledCategoryColors.background)
-  expect(selectedColorChannels).toHaveLength(3)
-  expect(selectedColorChannels[0]).toBeCloseTo(223.89 / 255, 3)
-  expect(selectedColorChannels[1]).toBeCloseTo(216.24 / 255, 3)
-  expect(selectedColorChannels[2]).toBeCloseTo(233.92 / 255, 3)
+  expect(await categoryOption.evaluate(element => getComputedStyle(element).getPropertyValue('--area-color').trim()))
+    .toBe(expectedParentingColor)
   expect(disabledCategoryColors.border).not.toBe('rgb(214, 223, 216)')
   expect(disabledCategoryColors.text).toBe('rgb(33, 55, 70)')
   await expect(options.nth(1).locator('.option-description')).toHaveText(/\d+( av \d+)? blad/)
@@ -420,8 +440,9 @@ test('referensbladet renderas efter metadatabladet med lokala kontaktdata', asyn
   await expect(metadataSheet.locator('.manual-metadata-footer-details > .manual-metadata-project')).toBeVisible()
   await expect(metadataSheet.locator('.manual-metadata-footer-details > .manual-metadata-attribution')).toBeVisible()
   await expect(metadataSheet.locator('.manual-metadata-attribution strong')).toHaveText('Initiativtagare')
-  await expect(metadataSheet.locator('.manual-metadata-attribution')).toContainText('Ditt namn')
-  await expect(metadataSheet.locator('.manual-metadata-attribution')).toContainText('Ett ideellt initiativ för ökad beredskap i vardagen.')
+  await expect(metadataSheet.locator('.manual-metadata-attribution')).toContainText('Simon Hyll')
+  await expect(metadataSheet.locator('.manual-metadata-attribution'))
+    .toContainText('Det här är handboken jag själv önskar jag haft genom livet. Lycka till!')
   await expect(metadataSheet.locator('.manual-metadata-footer > .manual-metadata-qr')).toBeVisible()
   await expect(metadataSheet.locator('.manual-metadata-footer-left > .manual-metadata-principle + .manual-metadata-footer-details')).toHaveCount(1)
   await page.emulateMedia({ media: 'print' })
@@ -429,7 +450,7 @@ test('referensbladet renderas efter metadatabladet med lokala kontaktdata', asyn
     const sheetRect = sheet.getBoundingClientRect()
     const footerRect = sheet.querySelector<HTMLElement>('.manual-metadata-footer')!.getBoundingClientRect()
     const sheetStyle = getComputedStyle(sheet)
-    const area = sheet.querySelector<HTMLElement>('.manual-metadata-areas li')!
+    const area = sheet.querySelector<HTMLElement>('.manual-metadata-area')!
     const areaNumber = area.querySelector<HTMLElement>('.manual-metadata-area-number')!
 
     return {
@@ -463,7 +484,7 @@ test('referensbladet renderas efter metadatabladet med lokala kontaktdata', asyn
   await expect(metadataSheet.locator('.manual-metadata-area-count')).toHaveText(['1'])
   await expect(metadataSheet.locator('.manual-metadata-areas')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(metadataSheet.locator('.manual-metadata-areas')).toHaveCSS('border-left-width', '0px')
-  const metadataAreaBox = metadataSheet.locator('.manual-metadata-areas li')
+  const metadataAreaBox = metadataSheet.locator('.manual-metadata-area')
   const metadataBoxColors = await metadataAreaBox.evaluate((element) => {
     const style = getComputedStyle(element)
     return {
@@ -491,7 +512,7 @@ test('referensbladet renderas efter metadatabladet med lokala kontaktdata', asyn
   await expect(sheet.locator('.manual-header__main > h1 + p'))
     .toHaveText('Så hanterar ni värkar och förbereder er för avfärd.')
   await expect.poll(() => sheet.locator('h1').evaluate(element => getComputedStyle(element, '::before').content))
-    .toBe('"Graviditet"')
+    .toBe('"Föräldraskap - Graviditet"')
   await expect.poll(() => sheet.locator('h1').evaluate(element => getComputedStyle(element, '::before').color))
     .toBe('rgb(72, 27, 131)')
   await expect(sheet.getByText('Graviditetsvecka', { exact: true })).toBeVisible()
@@ -808,6 +829,63 @@ test('referensbladet renderas efter metadatabladet med lokala kontaktdata', asyn
   expect(pdfInfo).toMatch(/Page size:\s+594(?:\.\d+)? x 841(?:\.\d+)? pts \(A4\)/)
 })
 
+test('kategoriraderna länkar till första sidan utan att ändra konfigurationens URL-fragment', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 1300 })
+  await page.goto(referencePrintUrl)
+
+  const metadataSheet = page.locator('.manual-metadata-sheet')
+  const categoryLink = metadataSheet.locator('.manual-metadata-area').first()
+  await expect(categoryLink).toHaveAttribute('href', /#manual-category-/)
+  const groupTitle = metadataSheet.getByRole('heading', { name: 'Föräldraskap' })
+  await expect(groupTitle).toBeVisible()
+  expect(await groupTitle.evaluate(element => element.closest('a'))).toBeNull()
+  const previewStyles = await categoryLink.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return {
+      background: style.backgroundColor,
+      columns: style.gridTemplateColumns,
+      fontSize: style.fontSize,
+      padding: style.padding,
+      textDecoration: style.textDecorationLine,
+      width: element.getBoundingClientRect().width,
+      listWidth: element.closest('ul')!.getBoundingClientRect().width,
+    }
+  })
+  expect(previewStyles.textDecoration).toBe('none')
+  expect(previewStyles.width).toBeCloseTo(previewStyles.listWidth, 1)
+
+  await page.emulateMedia({ media: 'print' })
+  const printStyles = await categoryLink.evaluate((element) => {
+    const style = getComputedStyle(element)
+    return {
+      background: style.backgroundColor,
+      columns: style.gridTemplateColumns,
+      fontSize: style.fontSize,
+      padding: style.padding,
+      textDecoration: style.textDecorationLine,
+    }
+  })
+  expect(printStyles).toEqual({
+    background: previewStyles.background,
+    columns: previewStyles.columns,
+    fontSize: previewStyles.fontSize,
+    padding: previewStyles.padding,
+    textDecoration: previewStyles.textDecoration,
+  })
+  await page.emulateMedia({ media: 'screen' })
+
+  const targetId = (await categoryLink.getAttribute('href'))!.slice(1)
+  const targetPage = page.locator(`#${targetId}`)
+  await expect(targetPage).toHaveCount(1)
+
+  const originalFragment = new URL(page.url()).hash
+  await categoryLink.click({ position: { x: 1, y: 1 } })
+
+  await expect.poll(() => page.locator('.preview-viewport').evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+  expect(new URL(page.url()).hash).toBe(originalFragment)
+  await expect(targetPage).toBeVisible()
+})
+
 test('metadatabladet ryms på en A4-sida med samtliga 41 kategorier', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 1300 })
   await page.goto(completePrintUrl)
@@ -822,10 +900,10 @@ test('metadatabladet ryms på en A4-sida med samtliga 41 kategorier', async ({ p
     clientHeight: element.clientHeight,
     scrollHeight: element.scrollHeight,
     itemCount: element.querySelectorAll('.manual-metadata-areas li').length,
-    categoryFontSize: Number.parseFloat(getComputedStyle(element.querySelector('.manual-metadata-areas li')!).fontSize),
+    categoryFontSize: Number.parseFloat(getComputedStyle(element.querySelector('.manual-metadata-area')!).fontSize),
     numberFontSize: Number.parseFloat(getComputedStyle(element.querySelector('.manual-metadata-area-number')!).fontSize),
     countFontSize: Number.parseFloat(getComputedStyle(element.querySelector('.manual-metadata-area-count')!).fontSize),
-    categoryPaddingTop: Number.parseFloat(getComputedStyle(element.querySelector('.manual-metadata-areas li')!).paddingTop),
+    categoryPaddingTop: Number.parseFloat(getComputedStyle(element.querySelector('.manual-metadata-area')!).paddingTop),
     footerGap: element.getBoundingClientRect().bottom
       - Number.parseFloat(getComputedStyle(element).paddingBottom)
       - element.querySelector<HTMLElement>('.manual-metadata-footer')!.getBoundingClientRect().bottom,
@@ -860,8 +938,13 @@ test('metadatabladet ryms på en A4-sida med samtliga 41 kategorier', async ({ p
   const renderedCategories = await metadataSheet.locator('.manual-metadata-area').evaluateAll(items => items.map(item => ({
     title: item.querySelector('.manual-metadata-area-title')!.textContent,
     color: item.style.getPropertyValue('--area-color'),
+    textColor: item.style.getPropertyValue('--area-text-color'),
   })))
-  expect(renderedCategories).toEqual(categories.map(category => ({ title: category.title, color: category.color })))
+  expect(renderedCategories).toEqual(categories.map(category => ({
+    title: category.title,
+    color: category.color,
+    textColor: getContrastingManualTextColor(category.color),
+  })))
   const balancedColumns = await metadataSheet.locator('.manual-metadata-area-groups').evaluate((container) => {
     const columns = [...container.querySelectorAll<HTMLElement>('.manual-metadata-area-column')]
     const groups = [...container.querySelectorAll<HTMLElement>('.manual-metadata-area-group')]

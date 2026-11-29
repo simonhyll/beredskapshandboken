@@ -8,9 +8,8 @@ import { filterManualPagesByRelevance, isHouseholdRelevanceFilteringActive } fro
 import { createDocumentDataResolver } from '~/utils/documentData'
 import {
   getCategoryIdFromStem,
+  getCategoryHeaderTitleForPage,
   getCategoryPathFromStem,
-  getCategoryColorForPage,
-  getCategoryTitleForPage,
   getManualCategoryColor,
   getManualAreaEntries,
   getPageCategoryId,
@@ -75,6 +74,16 @@ const selectedPages = computed(() => {
     getDocumentTitle,
   )
 })
+const firstPageByAreaId = computed(() => {
+  const firstPages = new Map<string, string>()
+
+  for (const page of selectedPages.value) {
+    const areaId = getPageCategoryId(page.path)
+    if (!firstPages.has(areaId)) firstPages.set(areaId, page.path)
+  }
+
+  return firstPages
+})
 const selectedAreas = computed(() => sortCategoriesByTitle(printData.value?.categories ?? [])
   .filter((category) => {
     const categoryPath = getCategoryPathFromStem(category.stem)
@@ -85,7 +94,7 @@ const selectedAreas = computed(() => sortCategoriesByTitle(printData.value?.cate
     id: getCategoryIdFromStem(category.stem),
     path: getCategoryPathFromStem(category.stem),
     title: typeof category.meta?.title === 'string' ? category.meta.title : '',
-    color: getManualCategoryColor(category),
+    color: getManualCategoryColor(category, printData.value?.categories ?? []),
     pageCount: selectedPages.value.filter(page =>
       getCategoryPathFromStem(category.stem) === getPageCategoryPath(page.path),
     ).length,
@@ -101,7 +110,7 @@ const metadataAreaEntries = computed(() => getManualAreaEntries(printData.value?
     })
 
     return areas.length
-      ? [{ id: entry.id, title: entry.title, color: areas[0]!.color, areas }]
+      ? [{ id: entry.id, title: entry.title, color: entry.color, areas }]
       : []
   }
 
@@ -160,7 +169,7 @@ function printManual() {
 }
 
 function categoryTitle(page: (typeof selectedPages.value)[number]) {
-  return getCategoryTitleForPage(page, printData.value?.categories ?? [])
+  return getCategoryHeaderTitleForPage(page, printData.value?.categories ?? [])
 }
 
 function categoryColor(page: (typeof selectedPages.value)[number]) {
@@ -221,6 +230,7 @@ function categoryColor(page: (typeof selectedPages.value)[number]) {
         >
           <article
             class="manual-sheet"
+            :id="firstPageByAreaId.get(getPageCategoryId(page.path)) === page.path ? `manual-category-${getPageCategoryId(page.path)}` : undefined"
             :aria-label="getDocumentTitle(page)"
             :data-document-id="page.path.replace(/^\//, '')"
             :style="{

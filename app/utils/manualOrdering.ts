@@ -9,7 +9,7 @@ export interface ManualPageRecord {
 }
 
 export type ManualAreaEntry<T extends ManualCategoryRecord> =
-  | { type: 'group', id: string, title: string, categories: T[] }
+  | { type: 'group', id: string, title: string, color: string, categories: T[] }
   | { type: 'category', category: T }
 
 const swedishCollator = new Intl.Collator('sv-SE', { sensitivity: 'base' })
@@ -26,13 +26,48 @@ function hasSufficientContrastOnWhite(color: string): boolean {
   return 1.05 / (luminance + 0.05) >= 4.5
 }
 
-export function getManualCategoryColor(category: ManualCategoryRecord): string {
-  const color = category.meta?.color
+export function getContrastingManualTextColor(color: string): string {
+  if (!/^#[\da-f]{6}$/i.test(color)) return fallbackManualCategoryColor
+  if (hasSufficientContrastOnWhite(color)) return color
+
+  const channels = color.slice(1).match(/.{2}/g)?.map(channel => Number.parseInt(channel, 16))
+  if (!channels || channels.length !== 3) return fallbackManualCategoryColor
+
+  let lower = 0
+  let upper = 1
+  let result = '#000000'
+
+  for (let iteration = 0; iteration < 16; iteration += 1) {
+    const blackMix = (lower + upper) / 2
+    const candidate = `#${channels.map(channel => Math.round(channel * (1 - blackMix)).toString(16).padStart(2, '0')).join('')}`
+
+    if (hasSufficientContrastOnWhite(candidate)) {
+      result = candidate
+      upper = blackMix
+    }
+    else {
+      lower = blackMix
+    }
+  }
+
+  return result
+}
+
+export function getManualAreaColor(area?: ManualCategoryRecord): string {
+  const color = area?.meta?.color
   return typeof color === 'string'
     && /^#[\da-f]{6}$/i.test(color)
-    && hasSufficientContrastOnWhite(color)
     ? color
     : fallbackManualCategoryColor
+}
+
+export function getManualCategoryColor(
+  category: ManualCategoryRecord,
+  categories: readonly ManualCategoryRecord[] = [],
+): string {
+  const categoryPath = getCategoryPathFromStem(category.stem)
+  const group = categories.find(item => getCategoryPathFromStem(item.stem) === parentPath(categoryPath))
+  return getManualAreaColor(group)
 }
 
 export function getManualPageSortGroup(page: ManualPageRecord): string {
@@ -89,6 +124,7 @@ export function getManualAreaEntries<T extends ManualCategoryRecord>(
       type: 'group' as const,
       id: path,
       title: categoryTitle(group),
+      color: getManualAreaColor(group),
       categories: [...categoriesByPath.entries()]
         .filter(([categoryPath]) => parentPath(categoryPath) === path)
         .map(([, category]) => category)
@@ -125,6 +161,19 @@ export function getCategoryTitleForPage(
   return typeof category?.meta?.title === 'string' ? category.meta.title : ''
 }
 
+export function getCategoryHeaderTitleForPage(
+  page: ManualPageRecord,
+  categories: readonly ManualCategoryRecord[],
+): string {
+  const categoryPath = getPageCategoryPath(page.path)
+  const category = categories.find(item => getCategoryPathFromStem(item.stem) === categoryPath)
+  const title = categoryTitle(category ?? { stem: categoryPath })
+  const group = categories.find(item => getCategoryPathFromStem(item.stem) === parentPath(categoryPath))
+  const groupTitle = categoryTitle(group ?? { stem: parentPath(categoryPath) })
+
+  return groupTitle ? `${groupTitle} - ${title}` : title
+}
+
 export function getCategoryColorForPage(
   page: ManualPageRecord,
   categories: readonly ManualCategoryRecord[],
@@ -132,7 +181,7 @@ export function getCategoryColorForPage(
   const categoryPath = getPageCategoryPath(page.path)
   const category = categories.find(item => getCategoryPathFromStem(item.stem) === categoryPath)
 
-  return category ? getManualCategoryColor(category) : fallbackManualCategoryColor
+  return category ? getManualCategoryColor(category, categories) : fallbackManualCategoryColor
 }
 
 export function sortCategoriesByTitle<T extends ManualCategoryRecord>(categories: readonly T[]): T[] {

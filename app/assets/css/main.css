@@ -271,7 +271,7 @@ p {
 }
 
 .area-option--category,
-.manual-metadata-areas li {
+.manual-metadata-area {
   --category-color-tint: color-mix(in srgb, var(--area-color) 14%, white);
   --category-color-border: color-mix(in srgb, var(--area-color) 55%, white);
   border-color: var(--category-color-border);
