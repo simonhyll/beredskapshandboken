@@ -306,7 +306,7 @@ test('data ärvs längs sökvägen med kommunöverstyrning och utan syskonläcka
   expect(globalData.settings.root).toBe('global')
 })
 
-test('metadatablad och lokal QR-kod återställer inställningar även i en ny flik', async ({ page }) => {
+test('metadatablad och lokal QR-kod återställer inställningar även i en ny flik', async ({ page, browser }) => {
   await page.goto('/')
   const relevanceToggle = page.getByRole('checkbox', { name: /Anpassa innehållet efter hushållet/ })
   await expect(relevanceToggle).toBeDisabled()
@@ -384,7 +384,8 @@ test('metadatablad och lokal QR-kod återställer inställningar även i en ny f
 
   const savedUrl = new URL(page.url())
   savedUrl.pathname = '/'
-  const newTab = await page.context().newPage()
+  const cleanContext = await browser.newContext()
+  const newTab = await cleanContext.newPage()
   await newTab.goto(savedUrl.toString())
   await expect(newTab.locator('#municipality-search')).toHaveValue('Linköping')
   await expect(newTab.locator('.household-member')).toHaveCount(7)
@@ -410,6 +411,34 @@ test('metadatablad och lokal QR-kod återställer inställningar även i en ny f
   await restoredFilter.check()
   await newTab.getByRole('button', { name: 'Skapa handbok' }).last().click()
   await expect(newTab.locator('.manual-metadata-summary-item').nth(2)).toContainText('Filtrerad')
+  await cleanContext.close()
+})
+
+test('direktlänk återställer konfiguration och vanliga fragment ändrar den inte', async ({ browser }) => {
+  const initialConfiguration: HandbookConfiguration = {
+    version: 1,
+    municipalityId: '0580',
+    household: [{ id: 'member01', type: 'person', age: 34 }],
+    areaIds: ['graviditet'],
+  }
+  const link = new URL('/print', 'http://127.0.0.1:4175')
+  link.hash = serializeConfiguration(initialConfiguration)
+  const context = await browser.newContext()
+  const page = await context.newPage()
+
+  await page.goto(link.toString())
+  await expect(page.locator('.manual-metadata-sheet')).toContainText('Linköping')
+  await expect(page.locator('.manual-metadata-sheet')).toContainText('1 person')
+  await expect(page.locator('.manual-sheet[aria-label="När värkarna startar"]')).toBeVisible()
+
+  await page.evaluate(() => {
+    window.location.hash = 'manual-section-test'
+  })
+  await expect(page.locator('.manual-metadata-sheet')).toContainText('Linköping')
+  await expect(page.locator('.manual-metadata-sheet')).toContainText('1 person')
+  await expect.poll(() => new URL(page.url()).hash).toBe(link.hash)
+
+  await context.close()
 })
 
 test('ingen kommun och kommun utan lokala data får nationell fallback och endast akutnumret', async ({ page }) => {

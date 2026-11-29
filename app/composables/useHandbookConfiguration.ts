@@ -36,12 +36,18 @@ export function useHandbookConfiguration(areaIds: MaybeRefOrGetter<ReadonlySet<s
   const stopWatching = watch(configuration, syncUrl, { deep: true })
 
   function handleHashChange() {
-    restore(window.location.hash)
+    const fragment = window.location.hash
+    if (!fragment || fragment.startsWith('#v1=')) restore(fragment)
+    else if (ready.value) syncUrl()
   }
 
   onMounted(() => {
-    if (!ready.value) {
-      restore(window.location.hash)
+    const fragment = window.location.hash
+    const hasConfigurationFragment = fragment.startsWith('#v1=')
+    const fragmentMatchesCurrentConfiguration = fragment.slice(1) === serializeConfiguration(configuration.value)
+
+    if (!ready.value || (hasConfigurationFragment && !fragmentMatchesCurrentConfiguration)) {
+      restore(fragment)
       ready.value = true
       syncUrl()
     }

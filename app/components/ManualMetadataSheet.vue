@@ -146,7 +146,6 @@ onMounted(() => {
 <template>
   <article class="manual-sheet manual-metadata-sheet" aria-label="Beredskapshandbokens metadatablad">
     <header class="manual-metadata-header">
-      <p class="manual-metadata-eyebrow">Handbokens inställningar</p>
       <h1>Beredskapshandboken</h1>
       <p class="manual-metadata-subtitle">Ett ideellt, kostnadsfritt verktyg för att skapa en handbok anpassad efter ditt hushåll.</p>
     </header>
