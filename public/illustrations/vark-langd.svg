@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 110" role="img" aria-labelledby="title description">
+  <title id="title">En schematisk värk från start till slut</title>
+  <desc id="description">En enkel kurva med markeringar för värkens början och slut samt en dubbelriktad tidslinje.</desc>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M34 42h352" stroke="#d2dcdd" stroke-width="4"/>
+    <path d="M90 42c38 0 38-28 78-28s40 28 78 28" stroke="#176c68" stroke-width="9"/>
+    <path d="M90 31v22m156-22v22M90 82h156m-156 0 12-8m-12 8 12 8m144-8-12-8m12 8-12 8" stroke="#213746" stroke-width="3"/>
+  </g>
+  <circle cx="90" cy="42" r="5" fill="#213746"/>
+  <circle cx="246" cy="42" r="5" fill="#213746"/>
+</svg>

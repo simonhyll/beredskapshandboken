@@ -1,0 +1,8 @@
+data:
+  kontakter:
+    akut:
+      label: Akut nödläge
+      telefon: "112"
+    sjukvardsrad:
+      label: Sjukvårdsrådgivning
+      telefon: "1177"

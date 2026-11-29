@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-labelledby="title">
+  <title id="title">Fokusera på en värk i taget</title>
+  <path d="M23 45a25 25 0 1 1 48 10c-3 7-8 10-10 17H37c-2-7-7-10-10-17a24 24 0 0 1-4-10Z" fill="#e8f3f0" stroke="#176c68" stroke-linejoin="round" stroke-width="4.5"/>
+  <path d="M38 78h20m-17 8h14M48 31v10m-13-4 7 7m19-7-7 7m-6 5a8 8 0 1 1-8 8m8-8v8h8" fill="none" stroke="#213746" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.5"/>
+</svg>

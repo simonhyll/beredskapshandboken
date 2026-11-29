@@ -67,16 +67,183 @@ p {
   padding: 0;
 }
 
-.selection-top-action {
+.configuration-section,
+.area-options {
+  min-width: 0;
+  margin: 0 0 24px;
+  padding: 24px;
+  border: 1px solid #d6dfd8;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.configuration-section legend,
+.area-options legend {
+  padding: 0 8px 0 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.configuration-section > label,
+.member-fields > label {
+  display: grid;
+  gap: 7px;
+  font-weight: 700;
+}
+
+.configuration-section label span,
+.member-fields label span {
+  color: #64736a;
+  font-weight: 400;
+}
+
+.configuration-section input[type="search"],
+.member-fields input,
+.member-fields select {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid #bdc9c0;
+  border-radius: 7px;
+  background: #fff;
+  color: #23332d;
+}
+
+.municipality-section > label {
+  margin-bottom: 8px;
+}
+
+.municipality-input-row {
   display: flex;
-  justify-content: flex-end;
-  margin-bottom: 24px;
+  gap: 10px;
+}
+
+.municipality-input-row input {
+  min-width: 0;
+  flex: 1;
+}
+
+.field-help,
+.field-error {
+  margin: 8px 0 0;
+  color: #52635a;
+  font-size: 0.9rem;
+}
+
+.field-error {
+  color: #9c2e2a;
+}
+
+.household-section > p {
+  color: #52635a;
+  line-height: 1.5;
+}
+
+.household-members {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.configuration-section > .household-relevance-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid #d6dfd8;
+  border-radius: 9px;
+  background: #f8faf8;
+  cursor: pointer;
+}
+
+.household-relevance-option input {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  margin: 1px 0 0;
+  accent-color: #315d43;
+}
+
+.household-relevance-option input:disabled {
+  cursor: not-allowed;
+}
+
+.household-relevance-option .option-copy {
+  gap: 5px;
+}
+
+.household-relevance-option .option-description {
+  color: #64736a;
+  font-size: 0.9rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.household-relevance-option:has(input:disabled) {
+  cursor: not-allowed;
+}
+
+.household-member {
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid #e0e6e1;
+  border-radius: 9px;
+  background: #fbfcfb;
+}
+
+.household-member legend {
+  font-size: 1rem;
+}
+
+.member-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.remove-member-button {
+  justify-self: start;
+  align-self: end;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid #c9d2cc;
+  border-radius: 7px;
+  background: #fff;
+  color: #5e302e;
+  cursor: pointer;
+}
+
+.secondary-button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid #bdc9c0;
+  border-radius: 7px;
+  background: #fff;
+  color: #315d43;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.add-member-button {
+  justify-self: start;
+}
+
+.privacy-note,
+.configuration-message {
+  margin: 14px 0 0;
+  color: #64736a;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.configuration-message {
+  color: #76571d;
 }
 
 .area-options legend {
-  margin-bottom: 14px;
-  font-size: 1.25rem;
-  font-weight: 700;
+  margin-bottom: 8px;
 }
 
 .area-option {
@@ -103,6 +270,131 @@ p {
   cursor: not-allowed;
 }
 
+.area-option--category,
+.manual-metadata-areas li {
+  --category-color-tint: color-mix(in srgb, var(--area-color) 14%, white);
+  --category-color-border: color-mix(in srgb, var(--area-color) 55%, white);
+  border-color: var(--category-color-border);
+  background-color: var(--category-color-tint);
+}
+
+.area-option--category.area-option--selected {
+  border-color: color-mix(in srgb, var(--area-color) 65%, white);
+  background-color: color-mix(in srgb, var(--area-color) 17%, white);
+}
+
+.area-option--category:not(.area-option-disabled):hover {
+  border-color: color-mix(in srgb, var(--area-color) 70%, white);
+  background-color: color-mix(in srgb, var(--area-color) 20%, white);
+}
+
+.area-option--category:focus-within {
+  outline: 2px solid color-mix(in srgb, var(--area-color) 72%, white);
+  outline-offset: 2px;
+}
+
+.area-option--category input {
+  accent-color: var(--area-color);
+}
+
+.area-group {
+  margin-bottom: 12px;
+  border: 1px solid color-mix(in srgb, var(--area-group-color) 40%, #d6dfd8);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--area-group-color) 3%, white);
+}
+
+.area-group-header {
+  display: flex;
+  min-height: 64px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--area-group-color) 6%, white);
+}
+
+.area-group--expanded .area-group-header {
+  border-radius: 11px 11px 0 0;
+}
+
+.area-group-select {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.area-group-select input {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--area-group-color, #315d43);
+}
+
+.area-group-select input:disabled {
+  cursor: not-allowed;
+}
+
+.area-group-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.area-group-summary {
+  color: #64736a;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.area-group-disclosure {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #d6dfd8;
+  border-radius: 8px;
+  background: #fff;
+  color: #23332d;
+  cursor: pointer;
+}
+
+.area-group-disclosure svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+  transition: transform 150ms ease;
+}
+
+.area-group-disclosure[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.area-group-disclosure:focus-visible {
+  outline: 2px solid #315d43;
+  outline-offset: 2px;
+}
+
+.area-group-categories {
+  padding: 0 12px 1px;
+  border-top: 1px solid color-mix(in srgb, var(--area-group-color) 20%, #e6ebe7);
+}
+
+.area-group-categories .area-option {
+  margin: 12px 0;
+  padding: 16px;
+}
+
 .area-option input:disabled {
   cursor: not-allowed;
 }
@@ -110,6 +402,11 @@ p {
 .option-copy {
   display: grid;
   gap: 5px;
+}
+
+.area-option .option-description {
+  color: #64736a;
+  font-size: 0.9rem;
 }
 
 .option-title {
@@ -202,5 +499,14 @@ p {
   .print-toolbar {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .configuration-section,
+  .area-options {
+    padding: 18px;
+  }
+
+  .member-fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

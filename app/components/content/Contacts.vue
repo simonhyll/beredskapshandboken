@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 const props = withDefaults(defineProps<{
   columns?: number | string
@@ -13,6 +13,7 @@ const columnCount = computed(() => {
   const value = Number(props.columns)
   return Number.isInteger(value) && value > 0 ? Math.min(value, 4) : 2
 })
+let valueObserver: MutationObserver | undefined
 
 function decorateContactTable() {
   for (const table of root.value?.querySelectorAll('table') ?? []) {
@@ -24,6 +25,7 @@ function decorateContactTable() {
 
     for (const row of table.querySelectorAll('tbody tr')) {
       const cells = [...row.querySelectorAll('td')]
+      row.classList.toggle('manual-contact--missing', Boolean(row.querySelector('[data-manual-value-missing]')))
       if (labelIndex >= 0) cells[labelIndex]?.classList.add('manual-contact__label')
       if (numberIndex >= 0) cells[numberIndex]?.classList.add('manual-contact__number')
       if (informationIndex >= 0) cells[informationIndex]?.classList.add('manual-contact__information')
@@ -36,13 +38,32 @@ function decorateContactTable() {
         }
       }
     }
+
+    const visibleRowCount = [...table.querySelectorAll('tbody tr')]
+      .filter(row => !row.querySelector('[data-manual-value-missing]')).length
+    table.querySelector('tbody')?.style.setProperty(
+      '--manual-contact-columns',
+      String(Math.max(1, Math.min(columnCount.value, visibleRowCount || 1))),
+    )
   }
 }
 
 onMounted(async () => {
   await nextTick()
   decorateContactTable()
+  if (root.value) {
+    valueObserver = new MutationObserver(decorateContactTable)
+    valueObserver.observe(root.value, {
+      attributes: true,
+      attributeFilter: ['data-manual-value-missing'],
+      characterData: true,
+      childList: true,
+      subtree: true,
+    })
+  }
 })
+
+onBeforeUnmount(() => valueObserver?.disconnect())
 </script>
 
 <template>

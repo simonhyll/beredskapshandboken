@@ -1,19 +1,25 @@
 <script setup lang="ts">
-import {
-  computed,
-  defineAsyncComponent,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  ref,
-  watch,
-} from 'vue'
-
-import ManualListItem from '~/components/ManualListItem.vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import ManualMetadataSheet from '~/components/ManualMetadataSheet.vue'
+import ManualDocumentRenderer from '~/components/ManualDocumentRenderer.vue'
+import { municipalityById } from '~/data/municipalities'
 import { getDocumentTitle } from '~/utils/documentTitle'
-import { getCategoryTitleForPage, sortManualPagesByCategoryAndTitle } from '~/utils/manualOrdering'
+import { filterManualPagesByRelevance, isHouseholdRelevanceFilteringActive } from '~/utils/documentRelevance'
+import { createDocumentDataResolver } from '~/utils/documentData'
+import {
+  getCategoryIdFromStem,
+  getCategoryPathFromStem,
+  getCategoryColorForPage,
+  getCategoryTitleForPage,
+  getManualCategoryColor,
+  getManualAreaEntries,
+  getPageCategoryId,
+  getPageCategoryPath,
+  sortCategoriesByTitle,
+  sortManualPagesByCategoryAndTitle,
+} from '~/utils/manualOrdering'
+import { serializeConfiguration } from '~/utils/handbookConfiguration'
 
-const route = useRoute()
 const showHoleMarkers = ref(true)
 const previewViewport = ref<HTMLElement | null>(null)
 const previewScale = ref(1)
@@ -26,46 +32,87 @@ const holePositions = [
   'var(--manual-hole-y-4)',
 ]
 
-const contentComponents = {
-  Header: defineAsyncComponent(() => import('~/components/content/Header.vue')),
-  Columns: defineAsyncComponent(() => import('~/components/content/Columns.vue')),
-  Callout: defineAsyncComponent(() => import('~/components/content/Callout.vue')),
-  Contacts: defineAsyncComponent(() => import('~/components/content/Contacts.vue')),
-  WriteIn: defineAsyncComponent(() => import('~/components/content/WriteIn.vue')),
-  Footer: defineAsyncComponent(() => import('~/components/content/Footer.vue')),
-  li: ManualListItem,
-}
+const { data: printData } = await useAsyncData('print-data', async () => {
+  const [pages, categories, dataSources] = await Promise.all([
+    queryCollection('manualPages').all(),
+    queryCollection('categories').all(),
+    queryCollection('sharedData').all(),
+  ])
 
-const selectedAreas = computed(() => {
-  const requested = route.query.area
-  const values = Array.isArray(requested) ? requested : [requested]
+  const resolvePageData = createDocumentDataResolver(dataSources)
 
-  return [...new Set(values
-    .filter((area): area is string => typeof area === 'string')
-    .map(area => `/${area.replace(/^\/+|\/+$/g, '')}`))]
+  return {
+    categories,
+    pages: pages.map(resolvePageData),
+  }
 })
 
-const { data: printData } = await useAsyncData(
-  () => `print-${selectedAreas.value.join(',')}`,
-  async () => {
-    const [pages, categories] = await Promise.all([
-      queryCollection('manualPages').all(),
-      queryCollection('categories').all(),
-    ])
-
-    return {
-      categories,
-      pages: sortManualPagesByCategoryAndTitle(
-        pages.filter(page => selectedAreas.value.some(area => page.path.startsWith(`${area}/`))),
-        categories,
-        getDocumentTitle,
-      ),
-    }
-  },
+const availableAreaIds = computed(() => new Set(
+  sortCategoriesByTitle(printData.value?.categories ?? []).map(category => getCategoryIdFromStem(category.stem)),
+))
+const { configuration, ready: configurationReady, message: configurationMessage } = useHandbookConfiguration(availableAreaIds)
+const relevanceFilteringActive = computed(() => isHouseholdRelevanceFilteringActive(configuration.value))
+const relevantPages = computed(() => filterManualPagesByRelevance(
+  printData.value?.pages ?? [],
+  configuration.value.household,
+  relevanceFilteringActive.value,
+))
+const activeAreaIds = computed(() => configuration.value.areaIds === null
+  ? [...availableAreaIds.value]
+  : configuration.value.areaIds.filter(id => availableAreaIds.value.has(id)),
 )
+const selectedPages = computed(() => {
+  if (!configurationReady.value || !printData.value) return []
 
-const selectedPages = computed(() => printData.value?.pages)
-const isSinglePage = computed(() => selectedPages.value?.length === 1)
+  return sortManualPagesByCategoryAndTitle(
+    relevantPages.value.filter((page) => {
+      const selectedArea = activeAreaIds.value.includes(getPageCategoryId(page.path))
+      const selectedDocument = configuration.value.documentIds === undefined
+        || configuration.value.documentIds.includes(page.path.replace(/^\//, ''))
+      return selectedArea && selectedDocument
+    }),
+    printData.value.categories,
+    getDocumentTitle,
+  )
+})
+const selectedAreas = computed(() => sortCategoriesByTitle(printData.value?.categories ?? [])
+  .filter((category) => {
+    const categoryPath = getCategoryPathFromStem(category.stem)
+    return activeAreaIds.value.includes(getCategoryIdFromStem(category.stem))
+      && selectedPages.value.some(page => getPageCategoryPath(page.path) === categoryPath)
+  })
+  .map(category => ({
+    id: getCategoryIdFromStem(category.stem),
+    path: getCategoryPathFromStem(category.stem),
+    title: typeof category.meta?.title === 'string' ? category.meta.title : '',
+    color: getManualCategoryColor(category),
+    pageCount: selectedPages.value.filter(page =>
+      getCategoryPathFromStem(category.stem) === getPageCategoryPath(page.path),
+    ).length,
+  }))
+  .filter(category => category.title),
+)
+const selectedAreaByPath = computed(() => new Map(selectedAreas.value.map(area => [area.path, area])))
+const metadataAreaEntries = computed(() => getManualAreaEntries(printData.value?.categories ?? []).flatMap((entry) => {
+  if (entry.type === 'group') {
+    const areas = entry.categories.flatMap((category) => {
+      const area = selectedAreaByPath.value.get(getCategoryPathFromStem(category.stem))
+      return area ? [area] : []
+    })
+
+    return areas.length
+      ? [{ id: entry.id, title: entry.title, color: areas[0]!.color, areas }]
+      : []
+  }
+
+  const path = getCategoryPathFromStem(entry.category.stem)
+  const area = selectedAreaByPath.value.get(path)
+  return area ? [{ id: path, color: area.color, areas: [area] }] : []
+}))
+const selectedCategoryCount = computed(() => selectedAreas.value.length)
+const totalPageCount = computed(() => selectedPages.value.length + 1)
+const isSinglePage = computed(() => totalPageCount.value === 1)
+const backLink = computed(() => `/#${serializeConfiguration(configuration.value)}`)
 const previewFrameStyle = computed(() => ({
   width: `${pageWidthPx * previewScale.value}px`,
   height: `${pageHeightPx * previewScale.value}px`,
@@ -95,6 +142,12 @@ onMounted(() => {
   updatePreviewScale()
 })
 
+watch(previewViewport, (viewport) => {
+  if (!previewResizeObserver) return
+  if (viewport) previewResizeObserver.observe(viewport)
+  updatePreviewScale()
+}, { flush: 'post' })
+
 watch(isSinglePage, async () => {
   await nextTick()
   updatePreviewScale()
@@ -109,18 +162,22 @@ function printManual() {
 function categoryTitle(page: (typeof selectedPages.value)[number]) {
   return getCategoryTitleForPage(page, printData.value?.categories ?? [])
 }
+
+function categoryColor(page: (typeof selectedPages.value)[number]) {
+  return getCategoryColorForPage(page, printData.value?.categories ?? [])
+}
 </script>
 
 <template>
   <main class="print-page">
     <nav class="print-toolbar screen-only" aria-label="Utskriftsalternativ">
-      <NuxtLink to="/">Tillbaka och ändra urval</NuxtLink>
+      <NuxtLink :to="backLink">Tillbaka och ändra urval</NuxtLink>
       <label class="hole-toggle">
         <input v-model="showHoleMarkers" type="checkbox">
         Visa hålmarkeringar
       </label>
       <button
-        v-if="selectedPages && selectedPages.length > 0"
+        v-if="configurationReady"
         class="primary-button"
         type="button"
         @click="printManual"
@@ -129,19 +186,33 @@ function categoryTitle(page: (typeof selectedPages.value)[number]) {
       </button>
     </nav>
 
-    <section v-if="!selectedPages?.length" class="empty-state screen-only">
-      <h1>Inga beredskapsområden valda</h1>
-      <p>Välj minst ett område för att skapa din utskriftsversion.</p>
-      <NuxtLink class="primary-button link-button" to="/">Välj beredskapsområden</NuxtLink>
+    <p v-if="configurationMessage" class="configuration-message screen-only" role="status">
+      {{ configurationMessage }}
+    </p>
+
+    <section v-if="configurationReady && !selectedPages.length" class="empty-state screen-only">
+      <h1>Inga innehållsblad valda</h1>
+      <p>Metadatabladet ingår ändå. Gå tillbaka och välj minst ett beredskapsområde för en fullständig handbok.</p>
+      <NuxtLink class="primary-button link-button" :to="backLink">Välj beredskapsområden</NuxtLink>
     </section>
 
     <div
-      v-if="selectedPages?.length"
+      v-if="configurationReady"
       ref="previewViewport"
       class="preview-viewport"
       :class="isSinglePage ? 'preview-viewport--single' : 'preview-viewport--multiple'"
     >
       <div class="preview-stack">
+        <div class="manual-sheet-frame" :style="previewFrameStyle">
+          <ManualMetadataSheet
+            :configuration="configuration"
+            :municipality="configuration.municipalityId ? municipalityById.get(configuration.municipalityId) : undefined"
+            :area-count="selectedCategoryCount"
+            :area-entries="metadataAreaEntries"
+            :page-count="selectedPages.length"
+            :show-hole-markers="showHoleMarkers"
+          />
+        </div>
         <div
           v-for="page in selectedPages"
           :key="page.path"
@@ -151,9 +222,13 @@ function categoryTitle(page: (typeof selectedPages.value)[number]) {
           <article
             class="manual-sheet"
             :aria-label="getDocumentTitle(page)"
-            :style="{ '--manual-category-title': JSON.stringify(categoryTitle(page)) }"
+            :data-document-id="page.path.replace(/^\//, '')"
+            :style="{
+              '--manual-category-title': JSON.stringify(categoryTitle(page)),
+              '--manual-category-color': categoryColor(page),
+            }"
           >
-            <ContentRenderer :value="page" :components="contentComponents" />
+            <ManualDocumentRenderer :page="page" />
             <div v-if="showHoleMarkers" class="manual-hole-markers" aria-hidden="true">
               <span
                 v-for="position in holePositions"

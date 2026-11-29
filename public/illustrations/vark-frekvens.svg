@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 110" role="img" aria-labelledby="title description">
+  <title id="title">Fyra schematiska värkar</title>
+  <desc id="description">Fyra likformiga, jämnt återkommande värkvågor längs en gemensam baslinje.</desc>
+  <path d="M20 58h380" fill="none" stroke="#d2dcdd" stroke-linecap="round" stroke-width="4"/>
+  <g fill="none" stroke="#176c68" stroke-linecap="round" stroke-linejoin="round" stroke-width="8">
+    <path d="M31 58c15 0 14-26 34-26s20 26 35 26"/>
+    <path d="M120 58c15 0 14-26 34-26s20 26 35 26"/>
+    <path d="M209 58c15 0 14-26 34-26s20 26 35 26"/>
+    <path d="M298 58c15 0 14-26 34-26s20 26 35 26"/>
+  </g>
+  <g fill="#213746">
+    <circle cx="31" cy="58" r="4"/>
+    <circle cx="120" cy="58" r="4"/>
+    <circle cx="209" cy="58" r="4"/>
+    <circle cx="298" cy="58" r="4"/>
+  </g>
+</svg>
