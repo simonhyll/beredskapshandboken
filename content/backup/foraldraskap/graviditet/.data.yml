@@ -1,0 +1,14 @@
+kommuner:
+  c0580:
+    kontakter:
+      forlossning:
+        label: Förlossningen · US Linköping · 24/7
+        telefon: "010-105 98 94"
+        information: Ingång 16 A vid akuten. Ring på porttelefonen.
+      koordinator:
+        label: Koordinator · Dagtid
+        telefon: "010-105 95 94"
+        information: Bekräfta nummer och tider med mottagningen.
+      reserv:
+        label: Reserv · Norrköping
+        telefon: "010-105 98 81"
